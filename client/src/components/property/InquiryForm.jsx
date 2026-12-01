@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { sendInquiry } from "../../services/inquiryService";
 
 function InquiryForm({ propertyId }) {
@@ -11,6 +12,7 @@ function InquiryForm({ propertyId }) {
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState("");
   const [error, setError] = useState("");
+  const [createdInquiryId, setCreatedInquiryId] = useState("");
 
   const handleChange = (e) => {
     setFormData({
@@ -24,13 +26,15 @@ function InquiryForm({ propertyId }) {
 
     setSuccess("");
     setError("");
+    setCreatedInquiryId("");
 
     try {
       setLoading(true);
 
-      await sendInquiry(propertyId, formData);
+      const response = await sendInquiry(propertyId, formData);
 
       setSuccess("Your inquiry has been sent successfully!");
+      setCreatedInquiryId(response.inquiry?._id || "");
 
       setFormData({
         name: "",
@@ -53,9 +57,17 @@ function InquiryForm({ propertyId }) {
       </h2>
 
       {success && (
-        <p className="bg-green-100 text-green-700 p-3 rounded mb-4">
-          {success}
-        </p>
+        <div className="mb-4 rounded bg-green-100 p-3 text-green-700">
+          <p>{success}</p>
+          {createdInquiryId && (
+            <Link
+              to={`/conversations/${createdInquiryId}`}
+              className="mt-2 inline-block font-semibold underline"
+            >
+              Open conversation
+            </Link>
+          )}
+        </div>
       )}
 
       {error && (

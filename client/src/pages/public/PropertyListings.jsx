@@ -1,20 +1,27 @@
 
 import { useCallback, useEffect, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import API from "../../services/api";
 import PropertyCard from "../../components/property/PropertyCard";
+import SavedSearchForm from "../../components/savedSearches/SavedSearchForm";
+import { PROPERTY_FACILITIES, PROPERTY_TYPES, ROOM_TYPES } from "../../constants/propertySearch";
+import { createSavedSearch } from "../../services/savedSearchService";
+import { useAuth } from "../../context/AuthContext";
 import homeIllustration from "../../assets/background.jpg";
 
-const facilitiesList = [
-  "Wi-Fi",
-  "Water",
-  "Electricity",
-  "Kitchen",
-  "Parking",
-  "Attached Bathroom",
-  "Furnished",
-  "Air Conditioning",
-  "CCTV",
-];
+const readFiltersFromUrl = (searchString) => {
+  const params = new URLSearchParams(searchString);
+  return {
+    search: params.get("search") || "",
+    city: params.get("city") || "",
+    district: params.get("district") || "",
+    minPrice: params.get("minPrice") || "",
+    maxPrice: params.get("maxPrice") || "",
+    roomType: params.get("roomType") || "",
+    propertyType: params.get("propertyType") || "",
+    facilities: params.getAll("facilities").flatMap((value) => value.split(",")).filter(Boolean),
+  };
+};
 
 const districts = [
   "Colombo",
@@ -45,26 +52,30 @@ const districts = [
 ];
 
 const PropertyListings = () => {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const { user } = useAuth();
   const [properties, setProperties] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [saveSearchOpen, setSaveSearchOpen] = useState(false);
+  const [savingSearch, setSavingSearch] = useState(false);
+  const [saveSearchMessage, setSaveSearchMessage] = useState("");
 
-  const [filters, setFilters] = useState({
-    search: "",
-    city: "",
-    district: "",
-    minPrice: "",
-    maxPrice: "",
-    roomType: "",
-    propertyType: "",
-    facilities: [],
-  });
+  const [filters, setFilters] = useState(() => readFiltersFromUrl(location.search));
 
   const [page, setPage] = useState(1);
   const [pagination, setPagination] = useState({
     totalProperties: 0,
     totalPages: 0,
   });
+
+  useEffect(() => {
+    void Promise.resolve().then(() => {
+      setFilters(readFiltersFromUrl(location.search));
+      setPage(1);
+    });
+  }, [location.search]);
 
   const updateFilter = (name, value) => {
     setFilters((previous) => ({
@@ -136,6 +147,7 @@ const PropertyListings = () => {
   };
 
   const clearFilters = () => {
+    navigate("/properties", { replace: true });
     setFilters({
       search: "",
       city: "",
@@ -148,6 +160,35 @@ const PropertyListings = () => {
     });
 
     setPage(1);
+  };
+
+  const handleSaveSearch = async (data) => {
+    if (!user) {
+      navigate("/login", { state: { from: location } });
+      return;
+    }
+    if (user.role !== "seeker") {
+      setSaveSearchMessage("Saved searches are available to seeker accounts.");
+      return;
+    }
+
+    try {
+      setSavingSearch(true);
+      const currentFilters = Object.fromEntries(
+        Object.entries(data.filters).map(([key, value]) => [
+          key,
+          value === undefined ? "" : value,
+        ])
+      );
+      await createSavedSearch({
+        ...data,
+        filters: currentFilters,
+      });
+      setSaveSearchOpen(false);
+      setSaveSearchMessage("Search saved. You’ll be notified about matching listings.");
+    } finally {
+      setSavingSearch(false);
+    }
   };
 
   return (
@@ -287,9 +328,7 @@ const PropertyListings = () => {
               className="border rounded-lg p-3"
             >
               <option value="">All Room Types</option>
-              <option value="Single Room">Single Room</option>
-              <option value="Shared Room">Shared Room</option>
-              <option value="Full House">Full House</option>
+              {ROOM_TYPES.map((type) => <option key={type} value={type}>{type}</option>)}
             </select>
 
             <select
@@ -300,10 +339,7 @@ const PropertyListings = () => {
               className="border rounded-lg p-3"
             >
               <option value="">All Property Types</option>
-              <option value="Boarding House">Boarding House</option>
-              <option value="Annex">Annex</option>
-              <option value="House">House</option>
-              <option value="Apartment">Apartment</option>
+              {PROPERTY_TYPES.map((type) => <option key={type} value={type}>{type}</option>)}
             </select>
 
           </div>
@@ -315,7 +351,7 @@ const PropertyListings = () => {
             </h3>
 
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-              {facilitiesList.map((facility) => (
+              {PROPERTY_FACILITIES.map((facility) => (
                 <label
                   key={facility}
                   className="flex items-center gap-2 text-sm"
@@ -333,7 +369,7 @@ const PropertyListings = () => {
           </div>
 
           {/* Buttons */}
-          <div className="flex gap-3 mt-6">
+          <div className="flex flex-wrap gap-3 mt-6">
             <button
               type="submit"
               className="bg-blue-600 text-white px-6 py-3 rounded-lg hover:bg-blue-700"
@@ -348,7 +384,28 @@ const PropertyListings = () => {
             >
               Clear Filters
             </button>
+            {(!user || user.role === "seeker") && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSaveSearchMessage("");
+                  if (!user) {
+                    navigate("/login", { state: { from: location } });
+                    return;
+                  }
+                  setSaveSearchOpen(true);
+                }}
+                className="rounded-lg border border-orange-300 bg-orange-50 px-5 py-3 font-semibold text-orange-800 hover:bg-orange-100"
+              >
+                Save Search &amp; Alert
+              </button>
+            )}
           </div>
+          {saveSearchMessage && (
+            <p role="status" className="mt-4 rounded-lg bg-green-50 p-3 text-sm text-green-800">
+              {saveSearchMessage}
+            </p>
+          )}
         </form>
 
         {/* Results */}
@@ -425,6 +482,14 @@ const PropertyListings = () => {
         )}
 
       </div>
+      {saveSearchOpen && (
+        <SavedSearchForm
+          initialSearch={filters}
+          onClose={() => setSaveSearchOpen(false)}
+          onSubmit={handleSaveSearch}
+          saving={savingSearch}
+        />
+      )}
     </div>
   );
 };

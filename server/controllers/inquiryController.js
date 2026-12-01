@@ -1,5 +1,7 @@
 const Inquiry = require("../models/Inquiry");
 const Property = require("../models/Property");
+const { createNotification } = require("../services/notificationService");
+const { emitToConversation } = require("../realtime/socketServer");
 
 // Seeker sends an inquiry
 exports.createInquiry = async (req, res) => {
@@ -46,9 +48,27 @@ exports.createInquiry = async (req, res) => {
       message: message.trim(),
     });
 
+    let notificationWarning = "";
+    try {
+      await createNotification({
+        recipient: property.landlord,
+        sender: req.user._id,
+        type: "INQUIRY_RECEIVED",
+        title: "New property inquiry",
+        message: `${req.user.name} sent an inquiry about ${property.title}.`,
+        relatedInquiry: inquiry._id,
+        relatedProperty: property._id,
+      });
+    } catch (error) {
+      console.error("New inquiry notification error:", error);
+      notificationWarning =
+        "Inquiry sent, but its notification could not be saved.";
+    }
+
     res.status(201).json({
       message: "Inquiry sent successfully",
       inquiry,
+      warning: notificationWarning || undefined,
     });
   } catch (error) {
     res.status(500).json({
@@ -112,12 +132,37 @@ exports.updateInquiryStatus = async (req, res) => {
       });
     }
 
+    const previousStatus = inquiry.status;
     inquiry.status = status;
     await inquiry.save();
+
+    let notificationWarning = "";
+    if (previousStatus !== status) {
+      try {
+        await createNotification({
+          recipient: inquiry.seeker,
+          sender: req.user._id,
+          type: "INQUIRY_STATUS_UPDATED",
+          title: "Inquiry status updated",
+          message: `Your inquiry is now ${status.toLowerCase()}.`,
+          relatedInquiry: inquiry._id,
+          relatedProperty: inquiry.property,
+        });
+      } catch (error) {
+        console.error("Inquiry status notification error:", error);
+        notificationWarning =
+          "Status updated, but its notification could not be saved.";
+      }
+      emitToConversation(inquiry._id, "inquiry_status_updated", {
+        inquiryId: inquiry._id.toString(),
+        status,
+      });
+    }
 
     res.status(200).json({
       message: "Inquiry status updated",
       inquiry,
+      warning: notificationWarning || undefined,
     });
   } catch (error) {
     res.status(500).json({ message: error.message });

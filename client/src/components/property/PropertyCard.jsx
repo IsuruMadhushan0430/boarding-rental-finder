@@ -1,7 +1,15 @@
 
 import { Link } from "react-router-dom";
+import SavePropertyButton from "./SavePropertyButton";
 
-const PropertyCard = ({ property }) => {
+const PropertyCard = ({
+  property,
+  initialSaved,
+  onSavedChange,
+  showCompare = false,
+  isCompared = false,
+  onToggleCompare,
+}) => {
   const image = property.images?.[0];
 
   const imageUrl = image
@@ -11,10 +19,9 @@ const PropertyCard = ({ property }) => {
     : null;
 
   return (
-    <div className="bg-white rounded-xl shadow-sm border overflow-hidden hover:shadow-lg transition">
+    <div className="overflow-hidden rounded-xl border bg-white shadow-sm transition hover:shadow-lg">
 
-      {/* Property Image */}
-      <div className="h-52 bg-gray-100">
+      <div className="relative h-52 bg-gray-100">
         {imageUrl ? (
           <img
             src={imageUrl}
@@ -26,6 +33,11 @@ const PropertyCard = ({ property }) => {
             No Image Available
           </div>
         )}
+        <SavePropertyButton
+          propertyId={property._id}
+          initialSaved={initialSaved}
+          onSavedChange={onSavedChange}
+        />
       </div>
 
       {/* Property Details */}
@@ -80,12 +92,28 @@ const PropertyCard = ({ property }) => {
           </div>
         </div>
 
-        <Link
-          to={`/properties/${property._id}`}
-          className="block text-center bg-blue-600 text-white py-2 rounded-lg mt-5 hover:bg-blue-700"
-        >
-          View Details
-        </Link>
+        <div className="mt-5 grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <Link
+            to={`/properties/${property._id}`}
+            className="rounded-lg bg-blue-700 py-2.5 text-center font-medium text-white transition hover:bg-blue-800"
+          >
+            View Details
+          </Link>
+          {showCompare && (
+            <button
+              type="button"
+              onClick={() => onToggleCompare?.(property._id)}
+              aria-pressed={isCompared}
+              className={`rounded-lg border px-3 py-2.5 font-medium transition ${
+                isCompared
+                  ? "border-orange-300 bg-orange-50 text-orange-700"
+                  : "border-slate-200 text-slate-700 hover:bg-slate-50"
+              }`}
+            >
+              {isCompared ? "Selected to compare" : "Compare"}
+            </button>
+          )}
+        </div>
 
       </div>
     </div>

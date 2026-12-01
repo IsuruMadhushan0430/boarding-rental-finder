@@ -1,9 +1,11 @@
 
 import { useEffect, useState } from "react";
-import { useParams, Link } from "react-router-dom";
+import { useParams, Link, useLocation, useNavigate } from "react-router-dom";
 import API from "../../services/api";
 import InquiryForm from "../../components/property/InquiryForm";
 import ReportProperty from "../../components/property/ReportProperty";
+import SavePropertyButton from "../../components/property/SavePropertyButton";
+import RequestViewingModal from "../../components/appointments/RequestViewingModal";
 import { useAuth } from "../../context/AuthContext";
 
 import {
@@ -18,11 +20,23 @@ import "leaflet/dist/leaflet.css";
 const PropertyDetails = () => {
   const { id } = useParams();
   const { user } = useAuth();
+  const location = useLocation();
+  const navigate = useNavigate();
 
   const [property, setProperty] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [activeImage, setActiveImage] = useState(0);
+  const [showViewingRequest, setShowViewingRequest] = useState(false);
+  const [viewingNotice, setViewingNotice] = useState("");
+
+  const handleRequestViewing = () => {
+    if (!user) {
+      navigate("/login", { state: { from: location } });
+      return;
+    }
+    if (user.role === "seeker") setShowViewingRequest(true);
+  };
 
   useEffect(() => {
     const fetchProperty = async () => {
@@ -79,6 +93,10 @@ const PropertyDetails = () => {
   }
 
   const images = property.images || [];
+  const canRequestViewing =
+    !user ||
+    (user.role === "seeker" &&
+      String(property.landlord?._id) !== String(user._id));
 
   const getImageUrl = (image) => {
     const imageId =
@@ -128,6 +146,12 @@ const PropertyDetails = () => {
             <p className="text-gray-500 text-sm">
               Per month
             </p>
+            <div className="mt-4">
+              <SavePropertyButton
+                propertyId={property._id}
+                showLabel
+              />
+            </div>
           </div>
         </div>
 
@@ -339,6 +363,36 @@ const PropertyDetails = () => {
                 </p>
               )}
 
+              {canRequestViewing && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setViewingNotice("");
+                    handleRequestViewing();
+                  }}
+                  className="mt-4 w-full rounded-lg bg-orange-500 py-3 font-semibold text-white transition hover:bg-orange-600"
+                >
+                  Request a Viewing
+                </button>
+              )}
+
+              {viewingNotice && (
+                <div
+                  role="status"
+                  className="mt-3 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800"
+                >
+                  <p>{viewingNotice}</p>
+                  {user?.role === "seeker" && (
+                    <Link
+                      to="/my-appointments"
+                      className="mt-2 inline-block font-semibold underline"
+                    >
+                      View my appointments
+                    </Link>
+                  )}
+                </div>
+              )}
+
               <p className="text-xs text-gray-400 mt-5">
                 Always verify property details before making
                 a payment.
@@ -356,6 +410,25 @@ const PropertyDetails = () => {
 
         </div>
       </div>
+      {showViewingRequest && (
+        <RequestViewingModal
+          property={property}
+          onClose={() => setShowViewingRequest(false)}
+          onSuccess={(response) => {
+            setShowViewingRequest(false);
+            setViewingNotice(
+              [
+                response.message ||
+                  "Your viewing request was sent.",
+                response.warning,
+                "You can track it in My Appointments.",
+              ]
+                .filter(Boolean)
+                .join(" ")
+            );
+          }}
+        />
+      )}
     </div>
   );
 };

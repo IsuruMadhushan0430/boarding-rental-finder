@@ -1,5 +1,6 @@
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import NotificationDropdown from "./notifications/NotificationDropdown";
 import logo from "../assets/logo.png";
 
 const activeClass = ({ isActive }) =>
@@ -54,9 +55,23 @@ function SiteNavbar() {
           </NavLink>
 
           {user?.role === "seeker" && (
-            <NavLink to="/my-inquiries" className={activeClass}>
-              My Inquiries
-            </NavLink>
+            <>
+              <NavLink to="/my-inquiries" className={activeClass}>
+                My Inquiries
+              </NavLink>
+              <NavLink to="/my-appointments" className={activeClass}>
+                Appointments
+              </NavLink>
+              <NavLink to="/saved-properties" className={activeClass}>
+                Saved Properties
+              </NavLink>
+              <NavLink to="/saved-searches" className={activeClass}>
+                Saved Searches
+              </NavLink>
+              <NavLink to="/compare-properties" className={activeClass}>
+                Compare
+              </NavLink>
+            </>
           )}
 
           {user?.role === "landlord" && (
@@ -69,6 +84,9 @@ function SiteNavbar() {
               </NavLink>
               <NavLink to="/landlord/inquiries" className={activeClass}>
                 Inquiries
+              </NavLink>
+              <NavLink to="/landlord/appointments" className={activeClass}>
+                Viewings
               </NavLink>
             </>
           )}
@@ -110,6 +128,7 @@ function SiteNavbar() {
             </>
           ) : (
             <>
+              <NotificationDropdown />
               <span className="hidden whitespace-nowrap rounded-full border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-600 lg:inline-flex">
                 {user.name}
               </span>

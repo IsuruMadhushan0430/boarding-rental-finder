@@ -1,6 +1,6 @@
 
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import loginHouse from "../assets/login.jpg";
 import logo from "../assets/logo.png";
@@ -8,6 +8,7 @@ import logo from "../assets/logo.png";
 const Login = () => {
   const { login } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const [formData, setFormData] = useState({
     email: "",
@@ -34,13 +35,25 @@ const Login = () => {
       setLoading(true);
 
       const data = await login(formData);
+      const requestedPath = location.state?.from;
+      const returnPath =
+        typeof requestedPath === "string"
+          ? requestedPath
+          : requestedPath?.pathname
+            ? `${requestedPath.pathname}${requestedPath.search || ""}${requestedPath.hash || ""}`
+            : "";
 
       if (data.user.role === "landlord") {
         navigate("/landlord/dashboard");
       } else if (data.user.role === "admin") {
         navigate("/admin/dashboard");
       } else if (data.user.role === "seeker") {
-        navigate("/my-inquiries");
+        navigate(
+          returnPath.startsWith("/") && !returnPath.startsWith("//")
+            ? returnPath
+            : "/my-inquiries",
+          { replace: true }
+        );
       } else {
         navigate("/");
       }

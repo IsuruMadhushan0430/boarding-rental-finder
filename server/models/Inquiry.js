@@ -44,8 +44,15 @@ const inquirySchema = new mongoose.Schema(
       enum: ["Pending", "Responded", "Closed"],
       default: "Pending",
     },
+
+    initialMessageReadAt: {
+      type: Date,
+      default: null,
+    },
   },
   { timestamps: true }
 );
+
+inquirySchema.index({ landlord: 1, initialMessageReadAt: 1 });
 
 module.exports = mongoose.model("Inquiry", inquirySchema);

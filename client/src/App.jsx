@@ -13,6 +13,14 @@ import AdminReports from "./pages/AdminReports";
 import AdminDashboard from "./pages/AdminDashboard";
 import AdminProperties from "./pages/AdminProperties";
 import AdminUsers from "./pages/AdminUsers";
+import SavedProperties from "./pages/SavedProperties";
+import CompareProperties from "./pages/CompareProperties";
+import Conversation from "./pages/Conversation";
+import Notifications from "./pages/Notifications";
+import SavedSearches from "./pages/SavedSearches";
+import MyAppointments from "./pages/MyAppointments";
+import LandlordAppointments from "./pages/LandlordAppointments";
+import AppointmentDetails from "./pages/AppointmentDetails";
 
 import ProtectedRoute from "./components/ProtectedRoute";
 import SiteNavbar from "./components/SiteNavbar";
@@ -65,12 +73,26 @@ function Home() {
           </Link>
 
           {user?.role === "seeker" && (
-            <Link
-              to="/my-inquiries"
-              className="rounded-xl border border-blue-700/30 bg-white/70 px-5 py-3 font-semibold text-blue-700 transition hover:-translate-y-0.5 hover:bg-white"
-            >
-              My Inquiries
-            </Link>
+            <>
+              <Link
+                to="/my-inquiries"
+                className="rounded-xl border border-blue-700/30 bg-white/70 px-5 py-3 font-semibold text-blue-700 transition hover:-translate-y-0.5 hover:bg-white"
+              >
+                My Inquiries
+              </Link>
+              <Link
+                to="/saved-searches"
+                className="rounded-xl border border-orange-300 bg-orange-50 px-5 py-3 font-semibold text-orange-800 transition hover:-translate-y-0.5 hover:bg-orange-100"
+              >
+                Saved Searches
+              </Link>
+              <Link
+                to="/my-appointments"
+                className="rounded-xl border border-blue-700/30 bg-white/70 px-5 py-3 font-semibold text-blue-700 transition hover:-translate-y-0.5 hover:bg-white"
+              >
+                My Appointments
+              </Link>
+            </>
           )}
           {user?.role === "landlord" && (
             <>
@@ -85,6 +107,12 @@ function Home() {
                 className="rounded-xl border border-blue-700/30 bg-white/70 px-5 py-3 font-semibold text-blue-700 transition hover:-translate-y-0.5 hover:bg-white"
               >
                 Received Inquiries
+              </Link>
+              <Link
+                to="/landlord/appointments"
+                className="rounded-xl border border-orange-300 bg-orange-50 px-5 py-3 font-semibold text-orange-800 transition hover:-translate-y-0.5 hover:bg-orange-100"
+              >
+                Viewing Appointments
               </Link>
             </>
           )}
@@ -162,10 +190,82 @@ function App() {
         />
 
         <Route
+          path="/my-appointments"
+          element={
+            <ProtectedRoute allowedRoles={["seeker"]}>
+              <MyAppointments />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/landlord/appointments"
+          element={
+            <ProtectedRoute allowedRoles={["landlord"]}>
+              <LandlordAppointments />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/appointments/:id"
+          element={
+            <ProtectedRoute allowedRoles={["seeker", "landlord"]}>
+              <AppointmentDetails />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/saved-properties"
+          element={
+            <ProtectedRoute allowedRoles={["seeker"]}>
+              <SavedProperties />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/saved-searches"
+          element={
+            <ProtectedRoute allowedRoles={["seeker"]}>
+              <SavedSearches />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/compare-properties"
+          element={
+            <ProtectedRoute allowedRoles={["seeker"]}>
+              <CompareProperties />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
           path="/landlord/inquiries"
           element={
             <ProtectedRoute allowedRoles={["landlord"]}>
               <LandlordInquiries />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/conversations/:inquiryId"
+          element={
+            <ProtectedRoute allowedRoles={["seeker", "landlord"]}>
+              <Conversation />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/notifications"
+          element={
+            <ProtectedRoute allowedRoles={["seeker", "landlord", "admin"]}>
+              <Notifications />
             </ProtectedRoute>
           }
         />

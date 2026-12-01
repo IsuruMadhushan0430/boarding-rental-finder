@@ -1,4 +1,5 @@
 const Property = require("../models/Property");
+const { processApprovedProperty } = require("../services/savedSearchMatcher");
 
 // Admin: Get all properties
 exports.getAllProperties = async (req, res) => {
@@ -156,6 +157,14 @@ exports.updatePropertyStatus = async (req, res) => {
     property.reviewedAt = new Date();
 
     await property.save();
+
+    if (status === "Approved" && property.isAvailable) {
+      try {
+        await processApprovedProperty(property);
+      } catch (alertError) {
+        console.error("Approved property saved-search alert error:", alertError);
+      }
+    }
 
     res.status(200).json({
       message: `Property ${status.toLowerCase()} successfully`,
