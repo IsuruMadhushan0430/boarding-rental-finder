@@ -2,6 +2,7 @@ const SavedSearch = require("../models/SavedSearch");
 const SavedSearchAlert = require("../models/SavedSearchAlert");
 const { createNotification } = require("./notificationService");
 const { escapeRegex } = require("../utils/propertySearchFilters");
+const User = require("../models/User");
 
 const isMatch = (savedSearch, property) => {
   const filters = savedSearch.filters || {};
@@ -31,7 +32,16 @@ const isMatch = (savedSearch, property) => {
     (!filters.facilities?.length ||
       filters.facilities.every((facility) =>
         property.facilities?.includes(facility)
-      ))
+      )) &&
+    (!filters.genderPreference ||
+      ["Any", filters.genderPreference].includes(property.genderPreference)) &&
+    (filters.minAvailableRooms === undefined ||
+      property.availableRooms >= filters.minAvailableRooms) &&
+    (!filters.recentDays ||
+      property.createdAt >= new Date(Date.now() - filters.recentDays * 86400000)) &&
+    (!filters.verifiedLandlordOnly ||
+      (property.landlord?.landlordVerificationStatus ||
+        property.landlordVerificationStatus) === "verified")
   );
 };
 
@@ -72,6 +82,23 @@ const candidateQuery = (property) => ({
         ],
       },
     },
+    {
+      $or: [
+        { "filters.genderPreference": { $exists: false } },
+        { "filters.genderPreference": "" },
+        { "filters.genderPreference": property.genderPreference },
+        ...(property.genderPreference === "Any"
+          ? [{ "filters.genderPreference": { $in: ["Male", "Female"] } }]
+          : []),
+      ],
+    },
+    {
+      $or: [
+        { "filters.minAvailableRooms": { $exists: false } },
+        { "filters.minAvailableRooms": null },
+        { "filters.minAvailableRooms": { $lte: property.availableRooms } },
+      ],
+    },
   ],
 });
 
@@ -85,6 +112,11 @@ const alertLink = (filters = {}) => {
     "maxPrice",
     "propertyType",
     "roomType",
+    "genderPreference",
+    "minAvailableRooms",
+    "verifiedLandlordOnly",
+    "recentDays",
+    "sort",
   ]) {
     if (filters[key] !== undefined && filters[key] !== "") {
       params.set(key, filters[key]);
@@ -142,8 +174,28 @@ const sendInstantAlert = async (savedSearch, property, alert) => {
 };
 
 const processApprovedProperty = async (property) => {
-  if (!property || property.status !== "Approved" || !property.isAvailable) {
+  if (
+    !property ||
+    property.status !== "Approved" ||
+    !property.isAvailable ||
+    (property.expiresAt && property.expiresAt <= new Date())
+  ) {
     return 0;
+  }
+
+  let propertyForMatching = property;
+  const needsVerifiedCheck = await SavedSearch.exists({
+    alertEnabled: true,
+    "filters.verifiedLandlordOnly": true,
+  });
+  if (needsVerifiedCheck && property.landlord?.landlordVerificationStatus === undefined) {
+    const landlord = await User.findById(property.landlord)
+      .select("landlordVerificationStatus")
+      .lean();
+    propertyForMatching = {
+      ...(property.toObject ? property.toObject() : property),
+      landlordVerificationStatus: landlord?.landlordVerificationStatus,
+    };
   }
 
   let matchedCount = 0;
@@ -157,7 +209,7 @@ const processApprovedProperty = async (property) => {
         { _id: savedSearch._id },
         { $set: { lastCheckedAt: new Date() } }
       );
-      if (!isMatch(savedSearch, property)) continue;
+      if (!isMatch(savedSearch, propertyForMatching)) continue;
 
       const alert = await createAlertRecord(savedSearch, property);
       if (!alert) continue;
@@ -198,7 +250,11 @@ const processDailyDigests = async () => {
     status: "pending",
     createdAt: { $lte: cutoff },
   })
-    .populate("property", "status isAvailable title description price propertyType roomType facilities location")
+    .populate({
+      path: "property",
+      select: "status isAvailable expiresAt title description price propertyType roomType facilities location genderPreference availableRooms createdAt landlord",
+      populate: { path: "landlord", select: "landlordVerificationStatus" },
+    })
     .populate("savedSearch", "filters alertEnabled notificationFrequency")
     .cursor({ batchSize: 100 });
 
@@ -207,6 +263,7 @@ const processDailyDigests = async () => {
       !alert.property ||
       alert.property.status !== "Approved" ||
       !alert.property.isAvailable ||
+      (alert.property.expiresAt && alert.property.expiresAt <= new Date()) ||
       !alert.savedSearch ||
       !alert.savedSearch.alertEnabled ||
       alert.savedSearch.notificationFrequency !== "daily" ||

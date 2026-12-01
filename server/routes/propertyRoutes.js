@@ -9,6 +9,8 @@ const {
   updateProperty,
   deleteProperty,
   getDashboardStats,
+  setPropertyAvailability,
+  renewProperty,
 } = require("../controllers/propertyController");
 
 const { protect } = require("../middlewares/authMiddleware");
@@ -31,6 +33,9 @@ router.post("/", createProperty);
 
 // Get landlord properties
 router.get("/my-properties", getMyProperties);
+
+router.patch("/:id/availability", setPropertyAvailability);
+router.patch("/:id/renew", renewProperty);
 
 // Get single property
 router.get("/:id", getPropertyById);

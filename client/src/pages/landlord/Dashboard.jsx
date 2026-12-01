@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import StatCard from "../../components/StatCard";
 import API from "../../services/api";
 import { useAuth } from "../../context/AuthContext";
+import { getMyVerification } from "../../services/landlordVerificationService";
 
 const Dashboard = () => {
   const { user } = useAuth();
@@ -12,11 +13,19 @@ const Dashboard = () => {
     availableProperties: 0,
     pendingProperties: 0,
     rentedProperties: 0,
+    expiredProperties: 0,
+    unavailableProperties: 0,
   });
 
   const [properties, setProperties] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [verificationStatus, setVerificationStatus] = useState(
+    user?.landlordVerificationStatus || "not_submitted"
+  );
+  const [verificationError, setVerificationError] = useState("");
+  const [success, setSuccess] = useState("");
+  const [updatingPropertyId, setUpdatingPropertyId] = useState(null);
 
   const getImageUrl = (imageId) => {
     const baseUrl = API.defaults.baseURL
@@ -26,37 +35,41 @@ const Dashboard = () => {
     return `${baseUrl}/api/images/${imageId}`;
   };
 
+  const fetchDashboard = useCallback(async (showLoading = false) => {
+    try {
+      if (showLoading) setLoading(true);
+      setError("");
+      const [statsResponse, propertiesResponse] = await Promise.all([
+        API.get("/api/properties/dashboard/stats"),
+        API.get("/api/properties/my-properties"),
+      ]);
+      setStats(statsResponse.data.stats);
+      setProperties(propertiesResponse.data.properties);
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || "Unable to load dashboard data.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
-    const fetchDashboard = async () => {
-      try {
-        const token = sessionStorage.getItem("token");
+    fetchDashboard(true);
+  }, [fetchDashboard]);
 
-        const config = {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        };
-
-        const [statsResponse, propertiesResponse] =
-          await Promise.all([
-            API.get("/api/properties/dashboard/stats", config),
-            API.get("/api/properties/my-properties", config),
-          ]);
-
-        setStats(statsResponse.data.stats);
-
-        setProperties(
-          propertiesResponse.data.properties
-        );
-
-      } catch {
-        setError("Unable to load dashboard data.");
-      } finally {
-        setLoading(false);
-      }
+  useEffect(() => {
+    let active = true;
+    getMyVerification()
+      .then((response) => {
+        if (active) setVerificationStatus(response.status);
+      })
+      .catch(() => {
+        if (active) {
+          setVerificationError("Verification status could not be refreshed.");
+        }
+      });
+    return () => {
+      active = false;
     };
-
-    fetchDashboard();
   }, []);
 
   const statCards = [
@@ -84,7 +97,46 @@ const Dashboard = () => {
       icon: "home",
       tone: "purple",
     },
+    {
+      title: "Unavailable",
+      value: stats.unavailableProperties,
+      icon: "pause",
+      tone: "slate",
+    },
+    {
+      title: "Expired Listings",
+      value: stats.expiredProperties,
+      icon: "archive",
+      tone: "rose",
+    },
   ];
+
+  const getListingStatus = (property) => {
+    if (
+      ["Approved", "Rented"].includes(property.status) &&
+      property.expiresAt &&
+      new Date(property.expiresAt) <= new Date()
+    ) return "Expired";
+    if (property.status === "Approved" && !property.isAvailable) return "Unavailable";
+    return property.status;
+  };
+
+  const updateAvailability = async (property, availability) => {
+    try {
+      setUpdatingPropertyId(property._id);
+      setError("");
+      setSuccess("");
+      const response = availability === "renew"
+        ? await API.patch(`/api/properties/${property._id}/renew`)
+        : await API.patch(`/api/properties/${property._id}/availability`, { availability });
+      setSuccess([response.data.message, response.data.warning].filter(Boolean).join(" "));
+      await fetchDashboard(false);
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || "Unable to update this listing.");
+    } finally {
+      setUpdatingPropertyId(null);
+    }
+  };
 
   if (loading) {
     return <div className="p-8">Loading dashboard...</div>;
@@ -115,6 +167,28 @@ const Dashboard = () => {
             <p className="text-gray-500 mt-2">
               Welcome back, {user?.name}
             </p>
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <span className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                verificationStatus === "verified"
+                  ? "bg-emerald-100 text-emerald-800"
+                  : "bg-amber-100 text-amber-800"
+              }`}>
+                {verificationStatus === "verified"
+                  ? "Verified landlord"
+                  : `Verification: ${verificationStatus.replaceAll("_", " ")}`}
+              </span>
+              <Link
+                to="/landlord/verification"
+                className="text-sm font-semibold text-blue-700 hover:underline"
+              >
+                Manage verification
+              </Link>
+            </div>
+            {verificationError && (
+              <p role="status" className="mt-2 text-xs text-amber-700">
+                {verificationError}
+              </p>
+            )}
           </div>
 
           <Link
@@ -134,7 +208,13 @@ const Dashboard = () => {
           <p className="text-red-600 mb-4">{error}</p>
         )}
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+        {success && (
+          <p role="status" className="mb-5 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-emerald-800">
+            {success}
+          </p>
+        )}
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
 
           {statCards.map((card) => (
             <StatCard
@@ -180,6 +260,7 @@ const Dashboard = () => {
                     <th className="p-3">Location</th>
                     <th className="p-3">Price</th>
                     <th className="p-3">Status</th>
+                    <th className="p-3">Listing period</th>
                     <th className="p-3">Actions</th>
                   </tr>
                 </thead>
@@ -219,16 +300,98 @@ const Dashboard = () => {
                       </td>
 
                       <td className="p-3">
-                        {property.status}
+                        <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
+                          {getListingStatus(property)}
+                        </span>
+                      </td>
+
+                      <td className="p-3 text-sm text-gray-600">
+                        {property.expiresAt
+                          ? `Expires ${new Date(property.expiresAt).toLocaleDateString("en-LK")}`
+                          : property.status === "Pending"
+                            ? "Starts after approval"
+                            : "No expiry date"}
                       </td>
 
                       <td className="p-3">
-                        <Link
-                          to={`/landlord/edit-property/${property._id}`}
-                          className="text-blue-700 font-semibold hover:underline"
-                        >
-                          Edit
-                        </Link>
+                        <div className="flex min-w-40 flex-col items-start gap-2">
+                          <Link
+                            to={`/landlord/edit-property/${property._id}`}
+                            className="text-blue-700 font-semibold hover:underline"
+                          >
+                            Edit
+                          </Link>
+                          <Link
+                            to={`/landlord/analytics/${property._id}`}
+                            className="text-sm font-semibold text-indigo-700 hover:underline"
+                          >
+                            Analytics
+                          </Link>
+                          {getListingStatus(property) === "Expired" ? (
+                            <button
+                              type="button"
+                              disabled={updatingPropertyId === property._id}
+                              onClick={() => updateAvailability(property, "renew")}
+                              className="rounded-md bg-orange-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-orange-600 disabled:opacity-50"
+                            >
+                              {updatingPropertyId === property._id ? "Renewing…" : "Renew listing"}
+                            </button>
+                          ) : property.status === "Approved" ? (
+                            <div className="flex flex-wrap gap-2">
+                              <button
+                                type="button"
+                                disabled={updatingPropertyId === property._id || property.isAvailable}
+                                onClick={() => updateAvailability(property, "available")}
+                                className="rounded-md border border-emerald-200 px-2.5 py-1.5 text-xs font-semibold text-emerald-800 disabled:opacity-40"
+                              >
+                                Make available
+                              </button>
+                              <button
+                                type="button"
+                                disabled={updatingPropertyId === property._id || !property.isAvailable}
+                                onClick={() => updateAvailability(property, "unavailable")}
+                                className="rounded-md border border-slate-300 px-2.5 py-1.5 text-xs font-semibold text-slate-700 disabled:opacity-40"
+                              >
+                                Pause
+                              </button>
+                              <button
+                                type="button"
+                                disabled={updatingPropertyId === property._id}
+                                onClick={() => updateAvailability(property, "rented")}
+                                className="rounded-md border border-blue-200 px-2.5 py-1.5 text-xs font-semibold text-blue-800 disabled:opacity-40"
+                              >
+                                Mark rented
+                              </button>
+                            </div>
+                          ) : property.status === "Rented" ? (
+                            <button
+                              type="button"
+                              disabled={updatingPropertyId === property._id}
+                              onClick={() => updateAvailability(property, "available")}
+                              className="rounded-md border border-emerald-200 px-2.5 py-1.5 text-xs font-semibold text-emerald-800 disabled:opacity-40"
+                            >
+                              Mark available
+                            </button>
+                          ) : null}
+                          {property.statusHistory?.length > 0 && (
+                            <details className="mt-1 max-w-xs text-xs text-gray-600">
+                              <summary className="cursor-pointer font-semibold text-slate-700">
+                                Listing history
+                              </summary>
+                              <ul className="mt-2 space-y-2">
+                                {[...property.statusHistory].slice(-4).reverse().map((entry, index) => (
+                                  <li key={`${entry.status}-${entry.at}-${index}`} className="border-l-2 border-blue-200 pl-2">
+                                    <span className="font-semibold">{entry.status}</span>
+                                    {entry.at && (
+                                      <span> · {new Date(entry.at).toLocaleDateString("en-LK")}</span>
+                                    )}
+                                    {entry.note && <p className="mt-0.5">{entry.note}</p>}
+                                  </li>
+                                ))}
+                              </ul>
+                            </details>
+                          )}
+                        </div>
                       </td>
 
                     </tr>

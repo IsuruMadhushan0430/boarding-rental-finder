@@ -3,12 +3,15 @@ import { Link } from "react-router-dom";
 import StatCard from "../components/StatCard";
 import { useAuth } from "../context/AuthContext";
 import { getAllReports } from "../services/reportService";
+import { getVerifications } from "../services/landlordVerificationService";
 
 function AdminDashboard() {
   const { user } = useAuth();
   const [reports, setReports] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [verificationCount, setVerificationCount] = useState(null);
+  const [verificationError, setVerificationError] = useState("");
 
   useEffect(() => {
     let isMounted = true;
@@ -40,6 +43,22 @@ function AdminDashboard() {
     };
   }, []);
 
+  useEffect(() => {
+    let active = true;
+    getVerifications({ page: 1, status: "pending" })
+      .then((data) => {
+        if (active) setVerificationCount(data.statusCounts?.pending || 0);
+      })
+      .catch(() => {
+        if (active) {
+          setVerificationError("Verification counts could not be loaded.");
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const pending = reports.filter((report) => report.status === "Pending").length;
   const reviewed = reports.filter((report) => report.status === "Reviewed").length;
   const actionTaken = reports.filter((report) => report.status === "Action Taken").length;
@@ -50,6 +69,7 @@ function AdminDashboard() {
     { label: "Pending", value: pending, icon: "clock", tone: "amber" },
     { label: "Reviewed", value: reviewed, icon: "eye", tone: "indigo" },
     { label: "Action Taken", value: actionTaken, icon: "shield", tone: "rose" },
+    { label: "Pending Verification", value: verificationCount ?? "—", icon: "shield", tone: "cyan" },
   ];
 
   return (
@@ -92,7 +112,7 @@ function AdminDashboard() {
             </div>
           ) : (
             <>
-              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-5">
                 {cards.map((card) => (
                   <StatCard
                     key={card.label}
@@ -102,6 +122,31 @@ function AdminDashboard() {
                     tone={card.tone}
                   />
                 ))}
+              </div>
+              {verificationError && (
+                <p role="status" className="mt-3 text-sm text-amber-800">
+                  {verificationError}
+                </p>
+              )}
+              <div className="mt-6 flex flex-wrap gap-3">
+                <Link
+                  to="/admin/verifications"
+                  className="rounded-lg bg-blue-800 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-900"
+                >
+                  Review landlord verifications
+                </Link>
+                <Link
+                  to="/admin/audit-logs"
+                  className="rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  Open audit log
+                </Link>
+                <Link
+                  to="/admin/analytics"
+                  className="rounded-lg border border-orange-300 bg-orange-50 px-4 py-2.5 text-sm font-semibold text-orange-800 hover:bg-orange-100"
+                >
+                  View platform analytics
+                </Link>
               </div>
 
               <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-3">

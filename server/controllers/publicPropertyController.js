@@ -74,6 +74,7 @@ const getPublicProperties = async (req, res) => {
       Property.find(filter)
         .select("-__v")
         .populate("images", "_id filename contentType size")
+        .populate("landlord", "name landlordVerificationStatus")
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(pageLimit),

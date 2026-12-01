@@ -14,6 +14,11 @@ const emptyFilters = {
   propertyType: "",
   roomType: "",
   facilities: [],
+  genderPreference: "",
+  minAvailableRooms: "",
+  verifiedLandlordOnly: false,
+  recentDays: "",
+  sort: "relevance",
 };
 
 const SavedSearchForm = ({
@@ -32,6 +37,8 @@ const SavedSearchForm = ({
     ...initialSearch,
     minPrice: initialSearch?.minPrice ?? "",
     maxPrice: initialSearch?.maxPrice ?? "",
+    minAvailableRooms: initialSearch?.minAvailableRooms ?? "",
+    recentDays: initialSearch?.recentDays ?? "",
     facilities: Array.isArray(initialSearch?.facilities)
       ? initialSearch.facilities
       : [],
@@ -59,6 +66,7 @@ const SavedSearchForm = ({
       if (key === "minPrice" || key === "maxPrice") {
         return value !== "" && value !== undefined;
       }
+      if (key === "verifiedLandlordOnly" || key === "sort") return false;
       return Boolean(value);
     });
     if (!name.trim()) {
@@ -77,6 +85,10 @@ const SavedSearchForm = ({
           ...filters,
           minPrice: filters.minPrice === "" ? null : Number(filters.minPrice),
           maxPrice: filters.maxPrice === "" ? null : Number(filters.maxPrice),
+          minAvailableRooms: filters.minAvailableRooms === ""
+            ? null
+            : Number(filters.minAvailableRooms),
+          recentDays: filters.recentDays === "" ? null : Number(filters.recentDays),
         },
         notificationFrequency: frequency,
       });
@@ -216,6 +228,38 @@ const SavedSearchForm = ({
                 className="min-w-0 rounded-xl border border-slate-300 px-3 py-3"
               />
             </div>
+            <select
+              value={filters.genderPreference}
+              onChange={(event) => updateFilter("genderPreference", event.target.value)}
+              aria-label="Preferred occupant"
+              className="rounded-xl border border-slate-300 bg-white px-3.5 py-3"
+            >
+              <option value="">Any gender preference</option>
+              <option value="Female">Suitable for female applicants</option>
+              <option value="Male">Suitable for male applicants</option>
+            </select>
+            <input
+              type="number"
+              min="0"
+              max="100"
+              step="1"
+              value={filters.minAvailableRooms}
+              onChange={(event) => updateFilter("minAvailableRooms", event.target.value)}
+              placeholder="Minimum available rooms"
+              aria-label="Minimum available rooms"
+              className="rounded-xl border border-slate-300 px-3.5 py-3"
+            />
+            <select
+              value={filters.recentDays}
+              onChange={(event) => updateFilter("recentDays", event.target.value)}
+              aria-label="Listing recency"
+              className="rounded-xl border border-slate-300 bg-white px-3.5 py-3"
+            >
+              <option value="">Any listing date</option>
+              <option value="7">Last 7 days</option>
+              <option value="30">Last 30 days</option>
+              <option value="90">Last 90 days</option>
+            </select>
           </div>
 
           <fieldset>
@@ -236,6 +280,15 @@ const SavedSearchForm = ({
               ))}
             </div>
           </fieldset>
+
+          <label className="flex items-center gap-2 text-sm text-slate-700">
+            <input
+              type="checkbox"
+              checked={filters.verifiedLandlordOnly}
+              onChange={(event) => updateFilter("verifiedLandlordOnly", event.target.checked)}
+            />
+            Verified landlords only
+          </label>
 
           <label className="block text-sm font-semibold text-slate-700">
             Alert frequency

@@ -68,6 +68,9 @@ function SiteNavbar() {
               <NavLink to="/saved-searches" className={activeClass}>
                 Saved Searches
               </NavLink>
+              <NavLink to="/discovery-preferences" className={activeClass}>
+                Recommendations
+              </NavLink>
               <NavLink to="/compare-properties" className={activeClass}>
                 Compare
               </NavLink>
@@ -88,6 +91,12 @@ function SiteNavbar() {
               <NavLink to="/landlord/appointments" className={activeClass}>
                 Viewings
               </NavLink>
+              <NavLink to="/landlord/analytics" className={activeClass}>
+                Analytics
+              </NavLink>
+              <NavLink to="/landlord/verification" className={activeClass}>
+                Verification
+              </NavLink>
             </>
           )}
 
@@ -102,8 +111,17 @@ function SiteNavbar() {
               <NavLink to="/admin/properties" className={activeClass}>
                 Properties
               </NavLink>
+              <NavLink to="/admin/analytics" className={activeClass}>
+                Analytics
+              </NavLink>
               <NavLink to="/admin/users" className={activeClass}>
                 Users
+              </NavLink>
+              <NavLink to="/admin/verifications" className={activeClass}>
+                Verification
+              </NavLink>
+              <NavLink to="/admin/audit-logs" className={activeClass}>
+                Audit Log
               </NavLink>
             </>
           )}

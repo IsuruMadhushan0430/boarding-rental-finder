@@ -1,5 +1,6 @@
 const Report = require("../models/Report");
 const Property = require("../models/Property");
+const { recordAuditEvent } = require("../services/auditLogService");
 
 // Seeker submits a report
 exports.createReport = async (req, res) => {
@@ -55,6 +56,16 @@ exports.createReport = async (req, res) => {
       reporter: req.user._id,
       reason,
       description: description?.trim() || "",
+    });
+
+    await recordAuditEvent({
+      actor: req.user._id,
+      actorRole: req.user.role,
+      action: "REPORT_SUBMITTED",
+      entityType: "Report",
+      entityId: report._id,
+      description: "A user submitted a property report.",
+      metadata: { status: report.status },
     });
 
     res.status(201).json({
@@ -140,6 +151,16 @@ exports.updateReportStatus = async (req, res) => {
         isAvailable: false,
       });
     }
+
+    await recordAuditEvent({
+      actor: req.user._id,
+      actorRole: req.user.role,
+      action: "REPORT_REVIEWED",
+      entityType: "Report",
+      entityId: report._id,
+      description: "Admin reviewed a property report.",
+      metadata: { status },
+    });
 
     res.status(200).json({
       message: "Report updated successfully",

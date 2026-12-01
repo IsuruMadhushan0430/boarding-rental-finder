@@ -54,5 +54,6 @@ const inquirySchema = new mongoose.Schema(
 );
 
 inquirySchema.index({ landlord: 1, initialMessageReadAt: 1 });
+inquirySchema.index({ property: 1, createdAt: -1 });
 
 module.exports = mongoose.model("Inquiry", inquirySchema);

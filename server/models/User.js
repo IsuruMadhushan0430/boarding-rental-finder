@@ -1,5 +1,6 @@
 
 const mongoose = require("mongoose");
+const { VERIFICATION_STATUSES } = require("../constants/auditConstants");
 
 const userSchema = new mongoose.Schema(
   {
@@ -38,6 +39,11 @@ const userSchema = new mongoose.Schema(
     isActive: {
       type: Boolean,
       default: true,
+    },
+    landlordVerificationStatus: {
+      type: String,
+      enum: VERIFICATION_STATUSES,
+      default: "not_submitted",
     },
   },
   {

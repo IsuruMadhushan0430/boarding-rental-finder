@@ -27,6 +27,11 @@ const filterKeys = [
   "propertyType",
   "roomType",
   "facilities",
+  "genderPreference",
+  "minAvailableRooms",
+  "verifiedLandlordOnly",
+  "recentDays",
+  "sort",
 ];
 const bodyKeys = ["name", "filters", "alertEnabled", "notificationFrequency"];
 
@@ -49,6 +54,11 @@ const normalizeFilters = (input, base = {}) => {
     propertyType: base.propertyType || "",
     roomType: base.roomType || "",
     facilities: base.facilities || [],
+    genderPreference: base.genderPreference || "",
+    minAvailableRooms: base.minAvailableRooms,
+    verifiedLandlordOnly: base.verifiedLandlordOnly || false,
+    recentDays: base.recentDays,
+    sort: base.sort || "relevance",
   };
 
   for (const key of ["search", "city", "district"]) {
@@ -82,6 +92,44 @@ const normalizeFilters = (input, base = {}) => {
       throw inputError("Invalid facilities filter.");
     }
     result.facilities = [...new Set(input.facilities)];
+  }
+
+  if (input.genderPreference !== undefined) {
+    if (!["", "Male", "Female"].includes(input.genderPreference)) {
+      throw inputError("Invalid gender preference.");
+    }
+    result.genderPreference = input.genderPreference;
+  }
+  if (input.minAvailableRooms !== undefined) {
+    if (input.minAvailableRooms === null || input.minAvailableRooms === "") {
+      delete result.minAvailableRooms;
+    } else {
+      const rooms = Number(input.minAvailableRooms);
+      if (!Number.isInteger(rooms) || rooms < 0 || rooms > 100) {
+        throw inputError("Minimum available rooms must be a whole number from 0 to 100.");
+      }
+      result.minAvailableRooms = rooms;
+    }
+  }
+  if (input.verifiedLandlordOnly !== undefined) {
+    if (typeof input.verifiedLandlordOnly !== "boolean") {
+      throw inputError("verifiedLandlordOnly must be a boolean.");
+    }
+    result.verifiedLandlordOnly = input.verifiedLandlordOnly;
+  }
+  if (input.recentDays !== undefined) {
+    if (input.recentDays === null || input.recentDays === "") {
+      delete result.recentDays;
+    } else {
+      const days = Number(input.recentDays);
+      if (![7, 30, 90].includes(days)) throw inputError("Recent days must be 7, 30 or 90.");
+      result.recentDays = days;
+    }
+  }
+  if (input.sort !== undefined) {
+    const sorts = ["relevance", "price_asc", "price_desc", "newest", "most_viewed", "most_popular"];
+    if (!sorts.includes(input.sort)) throw inputError("Invalid sort option.");
+    result.sort = input.sort;
   }
 
   for (const key of ["minPrice", "maxPrice"]) {
@@ -121,6 +169,10 @@ const hasCriteria = (filters) =>
     filters.propertyType ||
     filters.roomType ||
     filters.facilities?.length
+    || filters.genderPreference
+    || filters.minAvailableRooms !== undefined
+    || filters.verifiedLandlordOnly
+    || filters.recentDays
   );
 
 const normalizePayload = (body, existing) => {

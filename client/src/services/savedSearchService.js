@@ -42,6 +42,11 @@ export const getSearchResultsPath = (filters = {}) => {
     "maxPrice",
     "propertyType",
     "roomType",
+    "genderPreference",
+    "minAvailableRooms",
+    "verifiedLandlordOnly",
+    "recentDays",
+    "sort",
   ]) {
     if (filters[key] !== undefined && filters[key] !== "") {
       params.set(key, filters[key]);

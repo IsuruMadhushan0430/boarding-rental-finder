@@ -1,6 +1,7 @@
 const mongoose = require("mongoose");
 const Property = require("../models/Property");
 const SavedProperty = require("../models/SavedProperty");
+const { buildAvailablePropertyFilter } = require("../utils/propertyAvailability");
 
 const isValidObjectId = (id) =>
   /^[a-f\d]{24}$/i.test(id) && mongoose.Types.ObjectId.isValid(id);
@@ -11,12 +12,12 @@ const populatedSavedProperties = (seekerId) =>
     .sort({ createdAt: -1 })
     .populate({
       path: "property",
-      match: { status: "Approved", isAvailable: true },
+      match: buildAvailablePropertyFilter(),
       select:
         "title price location propertyType roomType facilities images availableRooms genderPreference isAvailable landlord",
       populate: [
         { path: "images", select: "_id filename contentType size" },
-        { path: "landlord", select: "name" },
+        { path: "landlord", select: "name landlordVerificationStatus" },
       ],
     });
 
@@ -59,11 +60,9 @@ const saveProperty = async (req, res) => {
       return res.status(400).json({ message: "Invalid property ID." });
     }
 
-    const property = await Property.findOne({
-      _id: propertyId,
-      status: "Approved",
-      isAvailable: true,
-    }).select("_id");
+    const property = await Property.findOne(
+      buildAvailablePropertyFilter({ _id: propertyId })
+    ).select("_id");
 
     if (!property) {
       return res.status(404).json({

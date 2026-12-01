@@ -79,6 +79,27 @@ const propertySchema = new mongoose.Schema(
         lat: Number,
         lng: Number,
       },
+      point: {
+        type: {
+          type: String,
+          enum: ["Point"],
+        },
+        coordinates: {
+          type: [Number],
+          validate: {
+            validator: (coordinates) =>
+              Array.isArray(coordinates) &&
+              coordinates.length === 2 &&
+              Number.isFinite(coordinates[0]) &&
+              Number.isFinite(coordinates[1]) &&
+              coordinates[0] >= -180 &&
+              coordinates[0] <= 180 &&
+              coordinates[1] >= -90 &&
+              coordinates[1] <= 90,
+            message: "Invalid GeoJSON coordinates.",
+          },
+        },
+      },
     },
 
     availableRooms: {
@@ -100,6 +121,7 @@ const propertySchema = new mongoose.Schema(
         "Approved",
         "Rejected",
         "Rented",
+        "Expired",
       ],
       default: "Pending",
     },
@@ -107,6 +129,36 @@ const propertySchema = new mongoose.Schema(
     isAvailable: {
       type: Boolean,
       default: true,
+    },
+
+    publishedAt: {
+      type: Date,
+      default: null,
+    },
+
+    expiresAt: {
+      type: Date,
+      default: null,
+    },
+
+    lastRenewedAt: {
+      type: Date,
+      default: null,
+    },
+
+    expiredAt: {
+      type: Date,
+      default: null,
+    },
+
+    unavailableAt: {
+      type: Date,
+      default: null,
+    },
+
+    rentedAt: {
+      type: Date,
+      default: null,
     },
 
     adminNote: {
@@ -126,11 +178,45 @@ const propertySchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
-      },
-      {
-        timestamps: true,
-      }
+    statusHistory: {
+      type: [
+        new mongoose.Schema(
+          {
+            status: {
+              type: String,
+              enum: ["Pending", "Approved", "Rejected", "Rented", "Expired", "Unavailable"],
+              required: true,
+            },
+            actor: {
+              type: mongoose.Schema.Types.ObjectId,
+              ref: "User",
+              default: null,
+            },
+            note: {
+              type: String,
+              trim: true,
+              maxlength: 500,
+              default: "",
+            },
+            at: {
+              type: Date,
+              default: Date.now,
+            },
+          },
+          { _id: false }
+        ),
+      ],
+      default: [],
+    },
+  },
+  {
+    timestamps: true,
+  }
   );
+
+propertySchema.index({ status: 1, expiresAt: 1 });
+propertySchema.index({ landlord: 1, createdAt: -1 });
+propertySchema.index({ "location.point": "2dsphere" });
 
 module.exports = mongoose.model(
   "Property",

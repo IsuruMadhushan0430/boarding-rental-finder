@@ -3,12 +3,14 @@ const Appointment = require("../models/Appointment");
 const Inquiry = require("../models/Inquiry");
 const Property = require("../models/Property");
 const { createNotification } = require("../services/notificationService");
+const { recordAuditEvent } = require("../services/auditLogService");
 const {
   getAppointmentConfig,
   isSlotAligned,
   saveAppointmentTransition,
 } = require("../services/appointmentConflictService");
 const { isValidObjectId } = require("../utils/idValidation");
+const { buildAvailablePropertyFilter } = require("../utils/propertyAvailability");
 
 const CLAIM_LEASE_MS = 5 * 60 * 1000;
 const ACTIVE_STATUSES = [
@@ -282,11 +284,9 @@ const createAppointment = async (req, res) => {
       inquiryId = req.body.inquiryId;
     }
 
-    const property = await Property.findOne({
-      _id: propertyId,
-      status: "Approved",
-      isAvailable: true,
-    }).select("_id landlord title");
+    const property = await Property.findOne(
+      buildAvailablePropertyFilter({ _id: propertyId })
+    ).select("_id landlord title");
     if (!property) {
       throw new RequestError(404, "Property not found or no longer available.");
     }
@@ -322,6 +322,16 @@ const createAppointment = async (req, res) => {
           note: "Viewing requested.",
         },
       ],
+    });
+
+    await recordAuditEvent({
+      actor: req.user._id,
+      actorRole: req.user.role,
+      action: "APPOINTMENT_REQUESTED",
+      entityType: "Appointment",
+      entityId: appointment._id,
+      description: "Seeker requested a property viewing.",
+      metadata: { status: "pending" },
     });
 
     const warning = await notifyParticipant({
@@ -393,12 +403,12 @@ const getAppointmentDetails = async (req, res) => {
 
 const isPropertyAvailable = async (appointment) =>
   Boolean(
-    await Property.exists({
-      _id: appointment.property,
-      landlord: appointment.landlord,
-      status: "Approved",
-      isAvailable: true,
-    })
+    await Property.exists(
+      buildAvailablePropertyFilter({
+        _id: appointment.property,
+        landlord: appointment.landlord,
+      })
+    )
   );
 
 const respondToAppointment = async (req, res) => {
@@ -460,6 +470,15 @@ const respondToAppointment = async (req, res) => {
               },
               reserveFor: [appointment.preferredDateTime],
             });
+          await recordAuditEvent({
+            actor: req.user._id,
+            actorRole: req.user.role,
+            action: "APPOINTMENT_ACCEPTED",
+            entityType: "Appointment",
+            entityId: updated._id,
+            description: "Landlord accepted a viewing request.",
+            metadata: { status: updated.status },
+          });
           const notificationWarning = await notifyParticipant({
             appointment: updated,
             recipient: updated.seeker,
@@ -499,6 +518,15 @@ const respondToAppointment = async (req, res) => {
                 activeKey: undefined,
               },
             });
+          await recordAuditEvent({
+            actor: req.user._id,
+            actorRole: req.user.role,
+            action: "APPOINTMENT_DECLINED",
+            entityType: "Appointment",
+            entityId: updated._id,
+            description: "Landlord declined a viewing request.",
+            metadata: { status: updated.status },
+          });
           const notificationWarning = await notifyParticipant({
             appointment: updated,
             recipient: updated.seeker,
@@ -559,6 +587,15 @@ const respondToAppointment = async (req, res) => {
             },
             reserveFor,
           });
+        await recordAuditEvent({
+          actor: req.user._id,
+          actorRole: req.user.role,
+          action: "APPOINTMENT_ALTERNATIVE_PROPOSED",
+          entityType: "Appointment",
+          entityId: updated._id,
+          description: "Landlord proposed an alternative viewing time.",
+          metadata: { status: updated.status },
+        });
         const notificationWarning = await notifyParticipant({
           appointment: updated,
           recipient: updated.seeker,
@@ -652,6 +689,21 @@ const respondToAlternative = async (req, res) => {
             changes,
             reserveFor,
           });
+        await recordAuditEvent({
+          actor: req.user._id,
+          actorRole: req.user.role,
+          action:
+            req.body.action === "accept"
+              ? "APPOINTMENT_ALTERNATIVE_ACCEPTED"
+              : "APPOINTMENT_ALTERNATIVE_REJECTED",
+          entityType: "Appointment",
+          entityId: updated._id,
+          description:
+            req.body.action === "accept"
+              ? "Seeker accepted the alternative viewing time."
+              : "Seeker declined the alternative viewing time.",
+          metadata: { status: updated.status },
+        });
         const notificationWarning = await notifyParticipant({
           appointment: updated,
           recipient: updated.landlord,
@@ -710,6 +762,15 @@ const cancelAppointment = async (req, res) => {
               activeKey: undefined,
             },
           });
+        await recordAuditEvent({
+          actor: req.user._id,
+          actorRole: req.user.role,
+          action: "APPOINTMENT_CANCELLED",
+          entityType: "Appointment",
+          entityId: updated._id,
+          description: "Seeker cancelled a viewing appointment.",
+          metadata: { status: updated.status },
+        });
         const notificationWarning = await notifyParticipant({
           appointment: updated,
           recipient: updated.landlord,
@@ -771,6 +832,15 @@ const completeAppointment = async (req, res) => {
               activeKey: undefined,
             },
           });
+        await recordAuditEvent({
+          actor: req.user._id,
+          actorRole: req.user.role,
+          action: "APPOINTMENT_COMPLETED",
+          entityType: "Appointment",
+          entityId: updated._id,
+          description: "Landlord marked a viewing appointment complete.",
+          metadata: { status: updated.status },
+        });
         const notificationWarning = await notifyParticipant({
           appointment: updated,
           recipient: updated.seeker,

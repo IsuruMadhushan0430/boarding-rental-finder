@@ -54,3 +54,27 @@ test("saved search matching requires every selected facility and respects bounds
 test("empty filters do not constrain property attributes", () => {
   assert.equal(isMatch({ filters: { facilities: [] } }, property), true);
 });
+
+test("saved search matching applies new preference filters", () => {
+  const listing = {
+    ...property,
+    genderPreference: "Any",
+    availableRooms: 2,
+    createdAt: new Date(),
+    landlord: { landlordVerificationStatus: "verified" },
+  };
+  assert.equal(isMatch({
+    filters: {
+      genderPreference: "Female",
+      minAvailableRooms: 2,
+      recentDays: 7,
+      verifiedLandlordOnly: true,
+    },
+  }, listing), true);
+  assert.equal(isMatch({
+    filters: { minAvailableRooms: 3 },
+  }, listing), false);
+  assert.equal(isMatch({
+    filters: { verifiedLandlordOnly: true },
+  }, { ...listing, landlord: { landlordVerificationStatus: "not_submitted" } }), false);
+});

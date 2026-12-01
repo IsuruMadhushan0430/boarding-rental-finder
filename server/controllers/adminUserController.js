@@ -1,6 +1,7 @@
 
 const mongoose = require("mongoose");
 const User = require("../models/User");
+const { recordAuditEvent } = require("../services/auditLogService");
 
 // GET /api/admin/users
 // View and search users
@@ -160,6 +161,18 @@ const updateUserStatus = async (req, res) => {
 
     user.isActive = isActive;
     await user.save();
+
+    await recordAuditEvent({
+      actor: req.user._id,
+      actorRole: req.user.role,
+      action: isActive ? "USER_REACTIVATED" : "USER_SUSPENDED",
+      entityType: "User",
+      entityId: user._id,
+      description: isActive
+        ? "Admin reactivated a user account."
+        : "Admin suspended a user account.",
+      metadata: { isActive, role: user.role },
+    });
 
     res.status(200).json({
       message: isActive

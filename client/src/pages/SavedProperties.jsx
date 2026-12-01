@@ -146,6 +146,7 @@ const SavedProperties = () => {
                 <PropertyCard
                   key={property._id}
                   property={property}
+                  analyticsSource="saved"
                   initialSaved
                   onSavedChange={(isSaved) => {
                     if (!isSaved) removeProperty(property._id);

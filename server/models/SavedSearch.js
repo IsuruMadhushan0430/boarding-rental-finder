@@ -31,6 +31,15 @@ const savedSearchSchema = new mongoose.Schema(
         default: "",
       },
       facilities: { type: [String], default: [] },
+      genderPreference: { type: String, enum: ["", "Male", "Female"], default: "" },
+      minAvailableRooms: { type: Number, min: 0, max: 100 },
+      verifiedLandlordOnly: { type: Boolean, default: false },
+      recentDays: { type: Number, enum: [7, 30, 90] },
+      sort: {
+        type: String,
+        enum: ["relevance", "price_asc", "price_desc", "newest", "most_viewed", "most_popular"],
+        default: "relevance",
+      },
     },
     alertEnabled: { type: Boolean, default: true },
     notificationFrequency: {

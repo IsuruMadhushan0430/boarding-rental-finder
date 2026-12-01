@@ -2,6 +2,7 @@
 const User = require("../models/User");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
+const { recordAuditEvent } = require("../services/auditLogService");
 
 // Generate JWT Token
 const generateToken = (id) => {
@@ -54,6 +55,16 @@ const registerUser = async (req, res) => {
       role,
     });
 
+    await recordAuditEvent({
+      actor: user._id,
+      actorRole: user.role,
+      action: "USER_REGISTERED",
+      entityType: "User",
+      entityId: user._id,
+      description: "A new account was registered.",
+      metadata: { role: user.role },
+    });
+
     // Generate token
     const token = generateToken(user._id);
 
@@ -66,6 +77,7 @@ const registerUser = async (req, res) => {
         email: user.email,
         phone: user.phone,
         role: user.role,
+        landlordVerificationStatus: user.landlordVerificationStatus,
       },
     });
 
@@ -94,6 +106,11 @@ const loginUser = async (req, res) => {
     });
 
     if (!user) {
+      await recordAuditEvent({
+        action: "AUTH_LOGIN_FAILED",
+        entityType: "User",
+        description: "A login attempt failed.",
+      });
       return res.status(401).json({
         message: "Invalid email or password",
       });
@@ -101,6 +118,14 @@ const loginUser = async (req, res) => {
 
     // Check account status
     if (!user.isActive) {
+      await recordAuditEvent({
+        actor: user._id,
+        actorRole: user.role,
+        action: "AUTH_LOGIN_FAILED",
+        entityType: "User",
+        entityId: user._id,
+        description: "A login attempt failed for an inactive account.",
+      });
       return res.status(403).json({
         message: "Your account has been suspended",
       });
@@ -113,6 +138,14 @@ const loginUser = async (req, res) => {
     );
 
     if (!isMatch) {
+      await recordAuditEvent({
+        actor: user._id,
+        actorRole: user.role,
+        action: "AUTH_LOGIN_FAILED",
+        entityType: "User",
+        entityId: user._id,
+        description: "A login attempt failed.",
+      });
       return res.status(401).json({
         message: "Invalid email or password",
       });
@@ -120,6 +153,15 @@ const loginUser = async (req, res) => {
 
     // Generate token
     const token = generateToken(user._id);
+
+    await recordAuditEvent({
+      actor: user._id,
+      actorRole: user.role,
+      action: "AUTH_LOGIN_SUCCESS",
+      entityType: "User",
+      entityId: user._id,
+      description: "A user logged in successfully.",
+    });
 
     res.status(200).json({
       message: "Login successful",
@@ -130,6 +172,7 @@ const loginUser = async (req, res) => {
         email: user.email,
         phone: user.phone,
         role: user.role,
+        landlordVerificationStatus: user.landlordVerificationStatus,
       },
     });
 

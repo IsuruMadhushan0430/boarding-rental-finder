@@ -5,6 +5,7 @@ import API from "../../services/api";
 import InquiryForm from "../../components/property/InquiryForm";
 import ReportProperty from "../../components/property/ReportProperty";
 import SavePropertyButton from "../../components/property/SavePropertyButton";
+import PropertyCard from "../../components/property/PropertyCard";
 import RequestViewingModal from "../../components/appointments/RequestViewingModal";
 import { useAuth } from "../../context/AuthContext";
 
@@ -22,6 +23,7 @@ const PropertyDetails = () => {
   const { user } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
+  const analyticsSource = location.state?.analyticsSource || "direct";
 
   const [property, setProperty] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -29,6 +31,9 @@ const PropertyDetails = () => {
   const [activeImage, setActiveImage] = useState(0);
   const [showViewingRequest, setShowViewingRequest] = useState(false);
   const [viewingNotice, setViewingNotice] = useState("");
+  const [similarProperties, setSimilarProperties] = useState([]);
+  const [similarLoading, setSimilarLoading] = useState(false);
+  const [similarError, setSimilarError] = useState("");
 
   const handleRequestViewing = () => {
     if (!user) {
@@ -62,6 +67,49 @@ const PropertyDetails = () => {
 
     fetchProperty();
   }, [id]);
+
+  useEffect(() => {
+    let active = true;
+    const fetchSimilar = async () => {
+      try {
+        setSimilarLoading(true);
+        setSimilarError("");
+        const response = await API.get(`/api/public/properties/${id}/similar`);
+        if (active) setSimilarProperties(response.data.properties || []);
+      } catch (requestError) {
+        if (active) {
+          setSimilarError(requestError.response?.data?.message || "Unable to load similar properties.");
+        }
+      } finally {
+        if (active) setSimilarLoading(false);
+      }
+    };
+    void fetchSimilar();
+    return () => { active = false; };
+  }, [id]);
+
+  useEffect(() => {
+    try {
+      let visitorId = sessionStorage.getItem("boardinghubVisitorId");
+      if (!visitorId) {
+        const bytes = new Uint8Array(16);
+        window.crypto.getRandomValues(bytes);
+        visitorId = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+        sessionStorage.setItem("boardinghubVisitorId", visitorId);
+      }
+
+      API.post(`/api/public/properties/${id}/view`, {
+        visitorId,
+        source: ["direct", "search", "saved", "alert"].includes(analyticsSource)
+          ? analyticsSource
+          : "other",
+      }).catch((trackingError) => {
+        console.warn("Property view tracking failed:", trackingError.message);
+      });
+    } catch (trackingError) {
+      console.warn("Property view tracking could not start:", trackingError.message);
+    }
+  }, [analyticsSource, id]);
 
   if (loading) {
     return (
@@ -97,6 +145,17 @@ const PropertyDetails = () => {
     !user ||
     (user.role === "seeker" &&
       String(property.landlord?._id) !== String(user._id));
+  const latitude = Number(property.location?.coordinates?.lat);
+  const longitude = Number(property.location?.coordinates?.lng);
+  const hasMapCoordinates =
+    property.location?.coordinates?.lat != null &&
+    property.location?.coordinates?.lng != null &&
+    Number.isFinite(latitude) &&
+    Number.isFinite(longitude) &&
+    latitude >= -90 &&
+    latitude <= 90 &&
+    longitude >= -180 &&
+    longitude <= 180;
 
   const getImageUrl = (image) => {
     const imageId =
@@ -285,13 +344,9 @@ const PropertyDetails = () => {
               {property.location?.district}, Sri Lanka
             </p>
 
-            {property.location?.coordinates?.lat != null &&
-            property.location?.coordinates?.lng != null ? (
+            {hasMapCoordinates ? (
               <MapContainer
-                center={[
-                  property.location.coordinates.lat,
-                  property.location.coordinates.lng,
-                ]}
+                center={[latitude, longitude]}
                 zoom={15}
                 scrollWheelZoom={false}
                 className="w-full h-80 rounded-xl z-0"
@@ -302,10 +357,7 @@ const PropertyDetails = () => {
                 />
 
                 <Marker
-                  position={[
-                    property.location.coordinates.lat,
-                    property.location.coordinates.lng,
-                  ]}
+                  position={[latitude, longitude]}
                 >
                   <Popup>
                     {property.title}
@@ -337,6 +389,11 @@ const PropertyDetails = () => {
                 <p className="font-semibold text-lg mt-1">
                   {property.landlord?.name || "Landlord"}
                 </p>
+                {property.landlord?.landlordVerificationStatus === "verified" && (
+                  <span className="mt-2 inline-flex items-center gap-1 rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800">
+                    <span aria-hidden="true">✓</span> Verified landlord
+                  </span>
+                )}
               </div>
 
               {property.landlord?.phone ? (
@@ -410,6 +467,26 @@ const PropertyDetails = () => {
 
         </div>
       </div>
+      <section className="mx-auto max-w-7xl px-5 pb-10">
+        <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <p className="text-sm font-bold uppercase tracking-[0.14em] text-orange-600">More like this</p>
+            <h2 className="mt-1 text-2xl font-bold text-slate-900">Similar properties</h2>
+          </div>
+          <Link to="/properties" className="font-semibold text-blue-700 hover:text-blue-900">Browse all listings</Link>
+        </div>
+        {similarLoading ? (
+          <p className="rounded-xl bg-white p-6 text-slate-600">Finding similar listings...</p>
+        ) : similarError ? (
+          <p role="status" className="rounded-xl bg-amber-50 p-4 text-amber-800">{similarError}</p>
+        ) : similarProperties.length ? (
+          <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+            {similarProperties.map((similar) => <PropertyCard key={similar._id} property={similar} />)}
+          </div>
+        ) : (
+          <p className="rounded-xl bg-white p-6 text-slate-600">No similar available properties were found.</p>
+        )}
+      </section>
       {showViewingRequest && (
         <RequestViewingModal
           property={property}

@@ -19,6 +19,11 @@ const notificationSchema = new mongoose.Schema(
         "INQUIRY_RECEIVED",
         "INQUIRY_STATUS_UPDATED",
         "APPOINTMENT_UPDATE",
+        "LANDLORD_VERIFICATION_UPDATE",
+        "PROPERTY_EXPIRING_SOON",
+        "PROPERTY_EXPIRED",
+        "PROPERTY_RENEWED",
+        "PROPERTY_STATUS_CHANGED",
         "SAVED_SEARCH_INSTANT",
         "SAVED_SEARCH_DAILY",
       ],
@@ -44,6 +49,11 @@ const notificationSchema = new mongoose.Schema(
     relatedAppointment: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Appointment",
+      default: null,
+    },
+    relatedLandlordVerification: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "LandlordVerification",
       default: null,
     },
     relatedProperty: {

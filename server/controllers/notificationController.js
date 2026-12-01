@@ -33,6 +33,7 @@ const getNotifications = async (req, res) => {
         .populate("relatedProperty", "title")
         .populate("relatedInquiry", "_id")
         .populate("relatedAppointment", "_id")
+        .populate("relatedLandlordVerification", "_id")
         .populate("relatedSavedSearch", "name")
         .sort({ createdAt: -1 })
         .skip((page - 1) * pageLimit)

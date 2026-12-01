@@ -2,6 +2,7 @@ const Inquiry = require("../models/Inquiry");
 const Property = require("../models/Property");
 const { createNotification } = require("../services/notificationService");
 const { emitToConversation } = require("../realtime/socketServer");
+const { buildAvailablePropertyFilter } = require("../utils/propertyAvailability");
 
 // Seeker sends an inquiry
 exports.createInquiry = async (req, res) => {
@@ -21,11 +22,9 @@ exports.createInquiry = async (req, res) => {
       });
     }
 
-    const property = await Property.findOne({
-      _id: propertyId,
-      status: "Approved",
-      isAvailable: true,
-    });
+    const property = await Property.findOne(
+      buildAvailablePropertyFilter({ _id: propertyId })
+    );
 
     if (!property) {
       return res.status(404).json({

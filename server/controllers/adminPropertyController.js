@@ -1,5 +1,9 @@
 const Property = require("../models/Property");
 const { processApprovedProperty } = require("../services/savedSearchMatcher");
+const { recordAuditEvent } = require("../services/auditLogService");
+const { getListingExpiry } = require("../services/propertyLifecycleService");
+const { createNotification } = require("../services/notificationService");
+const { appendPropertyStatusHistory } = require("../utils/propertyStatusHistory");
 
 // Admin: Get all properties
 exports.getAllProperties = async (req, res) => {
@@ -19,6 +23,8 @@ exports.getAllProperties = async (req, res) => {
         "Approved",
         "Rejected",
         "Rented",
+        "Expired",
+        "Unavailable",
       ];
 
       if (!allowedStatuses.includes(status)) {
@@ -27,7 +33,24 @@ exports.getAllProperties = async (req, res) => {
         });
       }
 
-      filter.status = status;
+      if (status === "Unavailable") {
+        filter.status = "Approved";
+        filter.isAvailable = false;
+        filter.$and = [
+          { $or: [{ expiresAt: null }, { expiresAt: { $gt: new Date() } }] },
+        ];
+      } else if (status === "Expired") {
+        filter.$and = [
+          {
+            $or: [
+              { status: "Expired" },
+              { status: { $in: ["Approved", "Rented"] }, expiresAt: { $lte: new Date() } },
+            ],
+          },
+        ];
+      } else {
+        filter.status = status;
+      }
     }
 
     if (search) {
@@ -65,6 +88,7 @@ exports.getAllProperties = async (req, res) => {
         .populate("landlord", "name email phone")
         .populate("images", "_id filename contentType size")
         .populate("reviewedBy", "name email")
+        .populate("statusHistory.actor", "name")
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(pageSize),
@@ -91,13 +115,25 @@ exports.getAllProperties = async (req, res) => {
 // Admin: Get property statistics
 exports.getPropertyStats = async (req, res) => {
   try {
-    const [total, pending, approved, rejected, rented] =
+    const now = new Date();
+    const [total, pending, approved, rejected, rented, expired, unavailable] =
       await Promise.all([
         Property.countDocuments(),
         Property.countDocuments({ status: "Pending" }),
         Property.countDocuments({ status: "Approved" }),
         Property.countDocuments({ status: "Rejected" }),
         Property.countDocuments({ status: "Rented" }),
+        Property.countDocuments({
+          $or: [
+            { status: "Expired" },
+            { status: { $in: ["Approved", "Rented"] }, expiresAt: { $lte: now } },
+          ],
+        }),
+        Property.countDocuments({
+          status: "Approved",
+          isAvailable: false,
+          $or: [{ expiresAt: null }, { expiresAt: { $gt: now } }],
+        }),
       ]);
 
     res.status(200).json({
@@ -106,6 +142,8 @@ exports.getPropertyStats = async (req, res) => {
       approved,
       rejected,
       rented,
+      expired,
+      unavailable,
     });
   } catch (error) {
     res.status(500).json({
@@ -152,11 +190,33 @@ exports.updatePropertyStatus = async (req, res) => {
 
     property.status = status;
     property.isAvailable = status === "Approved";
+    if (status === "Approved") {
+      property.publishedAt = new Date();
+      property.expiresAt = getListingExpiry(property.publishedAt);
+      property.expiredAt = null;
+      property.unavailableAt = null;
+    }
     property.adminNote = adminNote?.trim() || "";
     property.reviewedBy = req.user._id;
     property.reviewedAt = new Date();
+    appendPropertyStatusHistory(property, {
+      status,
+      actor: req.user._id,
+      note: (adminNote?.trim() || `Admin ${status.toLowerCase()} the listing.`).slice(0, 500),
+      at: property.reviewedAt,
+    });
 
     await property.save();
+
+    await recordAuditEvent({
+      actor: req.user._id,
+      actorRole: req.user.role,
+      action: status === "Approved" ? "PROPERTY_APPROVED" : "PROPERTY_REJECTED",
+      entityType: "Property",
+      entityId: property._id,
+      description: `Admin ${status.toLowerCase()} a property.`,
+      metadata: { status },
+    });
 
     if (status === "Approved" && property.isAvailable) {
       try {
@@ -166,9 +226,30 @@ exports.updatePropertyStatus = async (req, res) => {
       }
     }
 
+    let warning;
+    try {
+      await createNotification({
+        recipient: property.landlord,
+        type: "PROPERTY_STATUS_CHANGED",
+        title: `Property ${status.toLowerCase()}`,
+        message: (
+          status === "Approved"
+            ? `${property.title} was approved and is listed until ${property.expiresAt.toLocaleDateString("en-LK", { timeZone: "Asia/Colombo" })}.`
+            : `${property.title} was not approved.${property.adminNote ? ` Admin note: ${property.adminNote}` : ""}`
+        ).slice(0, 500),
+        relatedProperty: property._id,
+        deduplicationKey: `property-review:${property._id}:${status}:${property.reviewedAt.getTime()}`,
+        targetUrl: "/landlord/dashboard",
+      });
+    } catch (notificationError) {
+      console.error("Property review notification error:", notificationError);
+      warning = "Property status updated, but its notification could not be saved.";
+    }
+
     res.status(200).json({
       message: `Property ${status.toLowerCase()} successfully`,
       property,
+      warning,
     });
   } catch (error) {
     res.status(500).json({

@@ -16,6 +16,8 @@ function AdminProperties() {
     approved: 0,
     rejected: 0,
     rented: 0,
+    expired: 0,
+    unavailable: 0,
   });
 
   const [status, setStatus] = useState("All");
@@ -175,13 +177,15 @@ function AdminProperties() {
 
       {/* Statistics */}
 
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-8">
+      <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-4 mb-8">
 
         <StatCard title="Total" value={stats.total} icon="building" tone="blue" />
         <StatCard title="Pending" value={stats.pending} icon="clock" tone="amber" />
         <StatCard title="Approved" value={stats.approved} icon="check" tone="green" />
         <StatCard title="Rejected" value={stats.rejected} icon="x" tone="rose" />
         <StatCard title="Rented" value={stats.rented} icon="home" tone="purple" />
+        <StatCard title="Expired" value={stats.expired} icon="archive" tone="rose" />
+        <StatCard title="Unavailable" value={stats.unavailable} icon="pause" tone="slate" />
 
       </div>
 
@@ -215,6 +219,8 @@ function AdminProperties() {
           "Approved",
           "Rejected",
           "Rented",
+          "Expired",
+          "Unavailable",
         ].map((item) => (
           <button
             key={item}
@@ -285,7 +291,13 @@ function AdminProperties() {
                     </h2>
 
                     <span className="px-3 py-1 rounded-full bg-gray-100 text-sm h-fit">
-                      {property.status}
+                      {["Approved", "Rented"].includes(property.status) &&
+                      property.expiresAt &&
+                      new Date(property.expiresAt) <= new Date()
+                        ? "Expired"
+                        : property.status === "Approved" && !property.isAvailable
+                          ? "Unavailable"
+                          : property.status}
                     </span>
 
                   </div>
@@ -327,6 +339,18 @@ function AdminProperties() {
                         property.createdAt
                       ).toLocaleDateString()}
                     </p>
+                    <p>
+                      <strong>Published:</strong>{" "}
+                      {property.publishedAt
+                        ? new Date(property.publishedAt).toLocaleDateString("en-LK")
+                        : "Not published"}
+                    </p>
+                    <p>
+                      <strong>Expires:</strong>{" "}
+                      {property.expiresAt
+                        ? new Date(property.expiresAt).toLocaleDateString("en-LK")
+                        : "Not set"}
+                    </p>
 
                   </div>
 
@@ -367,6 +391,28 @@ function AdminProperties() {
                     {property.adminNote || "No note"}
                   </p>
                 </div>
+              )}
+
+              {property.statusHistory?.length > 0 && (
+                <details className="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-4">
+                  <summary className="cursor-pointer font-semibold text-slate-800">
+                    Listing history ({property.statusHistory.length})
+                  </summary>
+                  <ol className="mt-3 space-y-3">
+                    {[...property.statusHistory].reverse().map((entry, index) => (
+                      <li key={`${entry.status}-${entry.at}-${index}`} className="border-l-2 border-blue-200 pl-3 text-sm">
+                        <p className="font-semibold text-slate-800">
+                          {entry.status}
+                          {entry.actor?.name ? ` · ${entry.actor.name}` : ""}
+                        </p>
+                        <p className="text-slate-500">
+                          {entry.at ? new Date(entry.at).toLocaleString("en-LK") : ""}
+                          {entry.note ? ` · ${entry.note}` : ""}
+                        </p>
+                      </li>
+                    ))}
+                  </ol>
+                </details>
               )}
 
               {/* Admin actions */}

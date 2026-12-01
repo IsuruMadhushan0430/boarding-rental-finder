@@ -29,6 +29,7 @@ const createNotification = async (data) => {
   )
     .populate("sender", "name")
     .populate("relatedProperty", "title")
+    .populate("relatedLandlordVerification", "_id")
     .lean();
 
   const eventNotification = {
@@ -38,6 +39,8 @@ const createNotification = async (data) => {
     message: populatedNotification.message,
     relatedInquiry: populatedNotification.relatedInquiry,
     relatedAppointment: populatedNotification.relatedAppointment,
+    relatedLandlordVerification:
+      populatedNotification.relatedLandlordVerification,
     relatedProperty: populatedNotification.relatedProperty,
     relatedSavedSearch: populatedNotification.relatedSavedSearch,
     targetUrl: populatedNotification.targetUrl,
