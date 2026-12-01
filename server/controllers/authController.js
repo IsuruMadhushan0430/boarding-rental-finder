@@ -2,12 +2,21 @@
 const User = require("../models/User");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
+const {
+  createPasswordResetToken,
+  hashPasswordResetToken,
+} = require("../services/passwordResetToken");
+const { sendPasswordResetEmail } = require("../services/emailService");
+const { disconnectUserSockets } = require("../realtime/socketServer");
 const { recordAuditEvent } = require("../services/auditLogService");
 
+const passwordResetRequestMessage =
+  "If an account exists for that email, reset instructions will be sent if email delivery is available. If you don't receive an email, please try again later.";
+
 // Generate JWT Token
-const generateToken = (id) => {
+const generateToken = (id, tokenVersion = 0) => {
   return jwt.sign(
-    { id },
+    { id, tokenVersion },
     process.env.JWT_SECRET,
     { expiresIn: "7d" }
   );
@@ -66,7 +75,7 @@ const registerUser = async (req, res) => {
     });
 
     // Generate token
-    const token = generateToken(user._id);
+    const token = generateToken(user._id, user.authTokenVersion);
 
     res.status(201).json({
       message: "Registration successful",
@@ -152,7 +161,7 @@ const loginUser = async (req, res) => {
     }
 
     // Generate token
-    const token = generateToken(user._id);
+    const token = generateToken(user._id, user.authTokenVersion);
 
     await recordAuditEvent({
       actor: user._id,
@@ -184,7 +193,137 @@ const loginUser = async (req, res) => {
   }
 };
 
+const requestPasswordReset = async (req, res) => {
+  try {
+    const email =
+      typeof req.body?.email === "string"
+        ? req.body.email.toLowerCase().trim()
+        : "";
+    if (
+      !email ||
+      email.length > 254 ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+    ) {
+      return res.status(400).json({ message: "Enter a valid email address." });
+    }
+
+    const user = await User.findOne({ email }).select("_id email");
+    if (user) {
+      const { token, tokenHash, expiresAt } = createPasswordResetToken();
+      await User.updateOne(
+        { _id: user._id },
+        {
+          $set: {
+            passwordResetTokenHash: tokenHash,
+            passwordResetExpiresAt: expiresAt,
+          },
+        }
+      );
+
+      try {
+        await sendPasswordResetEmail({ email: user.email, token });
+      } catch (error) {
+        console.error("Password reset email delivery failed:", error.message);
+        try {
+          await User.updateOne(
+            { _id: user._id, passwordResetTokenHash: tokenHash },
+            { $unset: { passwordResetTokenHash: 1, passwordResetExpiresAt: 1 } }
+          );
+        } catch (cleanupError) {
+          console.error(
+            "Failed to clear undelivered password reset token:",
+            cleanupError.message
+          );
+        }
+      }
+
+      await recordAuditEvent({
+        actor: user._id,
+        action: "AUTH_PASSWORD_RESET_REQUESTED",
+        entityType: "User",
+        entityId: user._id,
+        description: "A password reset was requested.",
+      });
+    }
+
+    return res.status(200).json({ message: passwordResetRequestMessage });
+  } catch (error) {
+    console.error("Password reset request failed:", error.message);
+    return res.status(200).json({ message: passwordResetRequestMessage });
+  }
+};
+
+const resetPassword = async (req, res) => {
+  try {
+    const token = req.body?.token;
+    const password = req.body?.password;
+
+    if (typeof token !== "string" || !/^[a-f0-9]{64}$/i.test(token)) {
+      return res.status(400).json({ message: "This password reset link is invalid or expired." });
+    }
+    if (
+      typeof password !== "string" ||
+      password.length < 6 ||
+      Buffer.byteLength(password, "utf8") > 72
+    ) {
+      return res.status(400).json({
+        message: "Password must be at least 6 characters and no more than 72 bytes.",
+      });
+    }
+
+    const tokenHash = hashPasswordResetToken(token);
+    const now = new Date();
+    const user = await User.findOne({
+      passwordResetTokenHash: tokenHash,
+      passwordResetExpiresAt: { $gt: now },
+    });
+
+    if (!user) {
+      return res.status(400).json({ message: "This password reset link is invalid or expired." });
+    }
+
+    const hashedPassword = await bcrypt.hash(password, 12);
+    const updatedUser = await User.findOneAndUpdate(
+      {
+        _id: user._id,
+        passwordResetTokenHash: tokenHash,
+        passwordResetExpiresAt: { $gt: new Date() },
+      },
+      {
+        $set: { password: hashedPassword },
+        $unset: {
+          passwordResetTokenHash: 1,
+          passwordResetExpiresAt: 1,
+        },
+        $inc: { authTokenVersion: 1 },
+      },
+      { new: true, runValidators: true }
+    ).select("_id role");
+
+    if (!updatedUser) {
+      return res.status(400).json({ message: "This password reset link is invalid or expired." });
+    }
+
+    await recordAuditEvent({
+      actor: updatedUser._id,
+      actorRole: updatedUser.role,
+      action: "AUTH_PASSWORD_RESET_COMPLETED",
+      entityType: "User",
+      entityId: updatedUser._id,
+      description: "A user reset their password.",
+    });
+    disconnectUserSockets(updatedUser._id);
+
+    return res.status(200).json({ message: "Password reset successful. You can now sign in." });
+  } catch (error) {
+    console.error("Password reset failed:", error.message);
+    return res.status(500).json({ message: "Unable to reset password." });
+  }
+};
+
 module.exports = {
   registerUser,
   loginUser,
+  requestPasswordReset,
+  resetPassword,
 };

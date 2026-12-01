@@ -1,5 +1,6 @@
 const jwt = require("jsonwebtoken");
 const User = require("../models/User");
+const { isTokenVersionCurrent } = require("../utils/tokenVersion");
 
 const protect = async (req, res, next) => {
   try {
@@ -33,6 +34,11 @@ const protect = async (req, res, next) => {
     if (!user || !user.isActive) {
       return res.status(401).json({
         message: "User not found or account inactive",
+      });
+    }
+    if (!isTokenVersionCurrent(decoded, user)) {
+      return res.status(401).json({
+        message: "Session expired. Please login again.",
       });
     }
 

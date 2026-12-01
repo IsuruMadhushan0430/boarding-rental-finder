@@ -5,6 +5,7 @@ const Inquiry = require("../models/Inquiry");
 const Message = require("../models/Message");
 const Notification = require("../models/Notification");
 const { isValidObjectId } = require("../utils/idValidation");
+const { isTokenVersionCurrent } = require("../utils/tokenVersion");
 const { markConversationRead } = require("../services/conversationService");
 
 let io;
@@ -21,6 +22,12 @@ const emitToUser = (userId, event, payload) => {
 const emitToConversation = (inquiryId, event, payload) => {
   if (io) {
     io.to(conversationRoom(inquiryId)).emit(event, payload);
+  }
+};
+
+const disconnectUserSockets = (userId) => {
+  if (io) {
+    io.in(userRoom(userId)).disconnectSockets(true);
   }
 };
 
@@ -67,6 +74,9 @@ const initializeSocketServer = (httpServer) => {
       const user = await User.findById(decoded.id).select("-password");
 
       if (!user || !user.isActive) {
+        return next(new Error("Authentication required."));
+      }
+      if (!isTokenVersionCurrent(decoded, user)) {
         return next(new Error("Authentication required."));
       }
 
@@ -171,4 +181,5 @@ module.exports = {
   emitToUser,
   emitToConversation,
   emitUnreadCounts,
+  disconnectUserSockets,
 };

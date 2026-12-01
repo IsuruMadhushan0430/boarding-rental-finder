@@ -40,6 +40,18 @@ const userSchema = new mongoose.Schema(
       type: Boolean,
       default: true,
     },
+    authTokenVersion: {
+      type: Number,
+      default: 0,
+    },
+    passwordResetTokenHash: {
+      type: String,
+      select: false,
+    },
+    passwordResetExpiresAt: {
+      type: Date,
+      select: false,
+    },
     landlordVerificationStatus: {
       type: String,
       enum: VERIFICATION_STATUSES,

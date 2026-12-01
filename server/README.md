@@ -299,3 +299,44 @@ node --test tests/propertyAnalytics.test.js
 
 End-to-end API, scheduler and data-isolation checks require a configured
 MongoDB instance and valid JWTs.
+
+# Forgot password
+
+The public authentication endpoints `POST /api/auth/forgot-password` and
+`POST /api/auth/reset-password` provide email-based password recovery. Reset
+requests return a generic response to avoid confirming whether an email belongs
+to an account. Reset links contain a single-use token that expires after one
+hour; only its SHA-256 digest is stored. Resetting a password invalidates
+existing JWT sessions, including active Socket.IO connections. A shared
+in-process rate limit allows five requests across both endpoints per IP per
+15 minutes; multi-instance deployments need a shared rate-limit store.
+Email-delivery errors are logged server-side while the public response stays
+generic to avoid account enumeration.
+
+Configure Gmail SMTP on the server using environment variables (use a Gmail
+App Password with 2-Step Verification; never use or commit the regular account
+password):
+
+```text
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=465
+SMTP_SECURE=true
+SMTP_USER=your-sender@gmail.com
+SMTP_PASS=your-gmail-app-password
+SMTP_FROM=BoardingHub <your-sender@gmail.com>
+CLIENT_URL=http://localhost:5173
+```
+
+`CLIENT_URL` is also used to build the reset link. Configure the sender and app
+password in the local ignored `.env` or deployment secret store. The reset
+token is placed in the URL fragment so browsers do not send it to the web
+server in the HTTP request.
+
+Run the focused token checks from the `server` directory with:
+
+```sh
+node --test tests/passwordResetToken.test.js
+```
+
+End-to-end reset and email-delivery checks require MongoDB and valid SMTP
+credentials.

@@ -244,6 +244,12 @@ const Login = () => {
                 />
                 Remember Me
               </label>
+              <Link
+                to="/forgot-password"
+                className="ml-auto text-sm font-semibold text-orange-500 hover:text-orange-600"
+              >
+                Forgot password?
+              </Link>
             </div>
 
             {/* Login button */}
